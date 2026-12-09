@@ -5,11 +5,11 @@ namespace Othello_project.Controllers
 {
     public class PlayerController : Controller
     {
-        private readonly PlayerMethods _userMethods;
+        private readonly PlayerMethods _playerMethods;
         
-        public PlayerController(PlayerMethods userMethods)
+        public PlayerController(PlayerMethods playerMethods)
         {
-            _userMethods = userMethods;
+            _playerMethods = playerMethods;
         }
 
         public IActionResult InsertPlayer()
@@ -22,7 +22,7 @@ namespace Othello_project.Controllers
             playerDetails.password_hash = "1234";
             playerDetails.email = "Sverkismail";
 
-            i = _userMethods.InsertPlayer(playerDetails, out error);
+            i = _playerMethods.InsertPlayer(playerDetails, out error);
             ViewBag.error = error;
             ViewBag.antal = i;
 

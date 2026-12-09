@@ -18,7 +18,7 @@ namespace Othello_project.Models
         using NpgsqlConnection connection = new NpgsqlConnection(_connectionString);
 
         // Sql injektionsskydd med $1 osv...
-        string npgSqlString = @"INSERT INTO Players (""username"", ""password_hash"", ""email"") VALUES ($1, $2, $3) RETURNING ""User_Id"";";
+        string npgSqlString = @"INSERT INTO ""Player"" (""username"", ""password_hash"", ""email"") VALUES ($1, $2, $3);";
         using NpgsqlCommand command = new NpgsqlCommand(npgSqlString, connection);
         // För injektioner i sql-strängen ovan
         command.Parameters.AddWithValue(playerDetails.username);
