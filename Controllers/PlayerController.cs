@@ -1,13 +1,13 @@
 using Othello_project.Models;
 using Microsoft.AspNetCore.Mvc;
 
-namespace MyTraining.Controllers
+namespace Othello_project.Controllers
 {
-    public class UserController : Controller
+    public class PlayerController : Controller
     {
         private readonly PlayerMethods _userMethods;
         
-        public UserController(PlayerMethods userMethods)
+        public PlayerController(PlayerMethods userMethods)
         {
             _userMethods = userMethods;
         }
