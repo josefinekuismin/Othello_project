@@ -18,9 +18,9 @@ namespace Othello_project.Controllers
             int i  = 0;
             string error = "";
 
-            playerDetails.username = "Sverkis05";
-            playerDetails.password_hash = "1234";
-            playerDetails.email = "Sverkismail";
+            playerDetails.username = "test2";
+            playerDetails.password_hash = "12345";
+            playerDetails.email = "test2@gmail.com";
 
             i = _playerMethods.InsertPlayer(playerDetails, out error);
             ViewBag.error = error;
