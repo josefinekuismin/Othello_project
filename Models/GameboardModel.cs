@@ -6,6 +6,6 @@ public class GameboardModel
     
     public int GameId {get; set;}
 
-    public string BoardState { get; set; }
+    public string? BoardState { get; set; }
 
 }

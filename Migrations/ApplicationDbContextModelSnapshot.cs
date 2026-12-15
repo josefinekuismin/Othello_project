@@ -58,13 +58,17 @@ namespace Othello.Migrations
                     b.Property<int>("Color")
                         .HasColumnType("integer");
 
-                    b.Property<int>("GameId")
+                    b.Property<int>("GameIdId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("UserId")
+                    b.Property<int>("UserIdId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GameIdId");
+
+                    b.HasIndex("UserIdId");
 
                     b.ToTable("GamePlayer");
                 });
@@ -78,7 +82,6 @@ namespace Othello.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("BoardState")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<int>("GameId")
@@ -140,6 +143,25 @@ namespace Othello.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("User");
+                });
+
+            modelBuilder.Entity("Othello.Models.GamePlayerModel", b =>
+                {
+                    b.HasOne("Othello.Models.GameModel", "GameId")
+                        .WithMany()
+                        .HasForeignKey("GameIdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Othello.Models.UserModel", "UserId")
+                        .WithMany()
+                        .HasForeignKey("UserIdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GameId");
+
+                    b.Navigation("UserId");
                 });
 #pragma warning restore 612, 618
         }
