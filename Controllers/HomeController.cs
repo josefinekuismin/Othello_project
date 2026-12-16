@@ -8,14 +8,14 @@ public class HomeController : Controller
 {
     public IActionResult Index()
     {
+        if (HttpContext.Session.GetInt32("UserId") == null)
+        {
+            return RedirectToAction("Index", "Account", new { area = "" });
+        }
+
         return View();
     }
-
-    public IActionResult Privacy()
-    {
-        return View();
-    }
-
+   
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {

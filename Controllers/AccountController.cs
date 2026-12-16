@@ -31,6 +31,11 @@ namespace Othello.Controllers
         [HttpPost]
         public async Task<IActionResult> Login(LoginViewModel loginViewModel)
         {
+            if (!ModelState.IsValid)
+            {
+                return View("Login");
+            }
+
             var user = await _context.User.FirstOrDefaultAsync(u => u.Username == loginViewModel.Username);
 
             if (user == null)
@@ -43,7 +48,7 @@ namespace Othello.Controllers
 
             if (result == PasswordVerificationResult.Success || result == PasswordVerificationResult.SuccessRehashNeeded)
             {
-                HttpContext.Session.SetInt32("User_Id", user.Id);
+                HttpContext.Session.SetInt32("UserId", user.Id);
                 HttpContext.Session.SetString("Username", user.Username);
 
 
@@ -61,6 +66,10 @@ namespace Othello.Controllers
         [HttpPost]
         public async Task<IActionResult> Register(RegisterViewModel inputRegisterViewModel)
         {
+            if (!ModelState.IsValid)
+            {
+                return View("Register", inputRegisterViewModel);
+            }
             // Kontrollerar om användarnamnet är ledigt
             var existingUser = await _context.User.FirstOrDefaultAsync(u => u.Username ==  inputRegisterViewModel.Username);
             if (existingUser != null)
@@ -79,10 +88,28 @@ namespace Othello.Controllers
                 newUser.PasswordHash = _passwordHasher.HashPassword(newUser, inputRegisterViewModel.Password);
                 _context.User.Add(newUser);
                 await _context.SaveChangesAsync();
+
+                HttpContext.Session.SetInt32("UserId", newUser.Id);
+                HttpContext.Session.SetString("Username", newUser.Username);
+
                 return View("Index", "Home");
             }
             ViewBag.error = "Lösenorden stämmer inte överens";
             return View("Register",inputRegisterViewModel);
         }
+
+        public IActionResult Logout()
+        {
+            if (HttpContext.Session.GetInt32("UserId") == null)
+            {
+                return View("Index");
+            }
+
+            HttpContext.Session.Clear();
+            return RedirectToAction("Login");
+        }
+
     }
+
+
 }
