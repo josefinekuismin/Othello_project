@@ -6,6 +6,6 @@ public enum GameStatus
     Waiting,
     // Matchen är pågående
     InProgress,
-    // MAtchen är avslutad
+    // Matchen är avslutad
     Finished
 }

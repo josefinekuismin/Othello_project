@@ -18,4 +18,6 @@ public class GameModel
         = new List<GamePlayerModel>();
 
     public GameboardModel GameBoard {get; set;}
+
+    //test
 }
