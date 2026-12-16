@@ -58,17 +58,17 @@ namespace Othello.Migrations
                     b.Property<int>("Color")
                         .HasColumnType("integer");
 
-                    b.Property<int>("GameIdId")
+                    b.Property<int>("GameId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("UserIdId")
+                    b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GameIdId");
+                    b.HasIndex("GameId");
 
-                    b.HasIndex("UserIdId");
+                    b.HasIndex("UserId");
 
                     b.ToTable("GamePlayer");
                 });
@@ -88,6 +88,9 @@ namespace Othello.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GameId")
+                        .IsUnique();
 
                     b.ToTable("Gameboard");
                 });
@@ -113,6 +116,8 @@ namespace Othello.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GamePlayerId");
 
                     b.ToTable("Move");
                 });
@@ -147,21 +152,61 @@ namespace Othello.Migrations
 
             modelBuilder.Entity("Othello.Models.GamePlayerModel", b =>
                 {
-                    b.HasOne("Othello.Models.GameModel", "GameId")
-                        .WithMany()
-                        .HasForeignKey("GameIdId")
+                    b.HasOne("Othello.Models.GameModel", "Game")
+                        .WithMany("GamePlayers")
+                        .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Othello.Models.UserModel", "UserId")
-                        .WithMany()
-                        .HasForeignKey("UserIdId")
+                    b.HasOne("Othello.Models.UserModel", "User")
+                        .WithMany("GamePlayers")
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("GameId");
+                    b.Navigation("Game");
 
-                    b.Navigation("UserId");
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Othello.Models.GameboardModel", b =>
+                {
+                    b.HasOne("Othello.Models.GameModel", "Game")
+                        .WithOne("GameBoard")
+                        .HasForeignKey("Othello.Models.GameboardModel", "GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
+            modelBuilder.Entity("Othello.Models.MoveModel", b =>
+                {
+                    b.HasOne("Othello.Models.GamePlayerModel", "GamePlayer")
+                        .WithMany("Moves")
+                        .HasForeignKey("GamePlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GamePlayer");
+                });
+
+            modelBuilder.Entity("Othello.Models.GameModel", b =>
+                {
+                    b.Navigation("GameBoard")
+                        .IsRequired();
+
+                    b.Navigation("GamePlayers");
+                });
+
+            modelBuilder.Entity("Othello.Models.GamePlayerModel", b =>
+                {
+                    b.Navigation("Moves");
+                });
+
+            modelBuilder.Entity("Othello.Models.UserModel", b =>
+                {
+                    b.Navigation("GamePlayers");
                 });
 #pragma warning restore 612, 618
         }
