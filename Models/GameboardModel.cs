@@ -8,4 +8,6 @@ public class GameboardModel
 
     public string? BoardState { get; set; }
 
+    public GameModel Game {get; set;}
+
 }

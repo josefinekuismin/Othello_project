@@ -11,6 +11,7 @@ public class ApplicationDbContext : DbContext
     {
     }
 
+    // Databastabeller
     public DbSet<MoveModel> Move { get; set; }
     public DbSet<GameboardModel> Gameboard { get; set; }
     public DbSet<GameModel> Game { get; set; } 

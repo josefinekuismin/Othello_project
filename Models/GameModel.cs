@@ -12,4 +12,10 @@ public class GameModel
     public int BlackScore { get; set; }
 
     public int WhiteScore { get; set; }
+
+    // Navigation property
+    public ICollection<GamePlayerModel> GamePlayers { get; set; }
+        = new List<GamePlayerModel>();
+
+    public GameboardModel GameBoard {get; set;}
 }
