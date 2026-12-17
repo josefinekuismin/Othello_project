@@ -15,9 +15,8 @@ namespace Othello.Controllers
             _context = context;
         }
 
-        // Visar användarens profil
         [HttpGet]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> MyProfile()
         {
             var userId = HttpContext.Session.GetInt32("UserId");
 
@@ -69,7 +68,7 @@ namespace Othello.Controllers
                 CurrentProfilePicture = user.ProfilePicture
             };
 
-            return View(model);
+            return View("EditProfile", model);
         }
 
         // Sparar ändringar av användarprofilen
@@ -97,7 +96,7 @@ namespace Othello.Controllers
 
             if (!ModelState.IsValid)
             {
-                return View(model);
+                return View("EditProfile", model);
             }
 
             // Kontrollerar om användarnamnet är upptaget
@@ -111,7 +110,7 @@ namespace Othello.Controllers
                     "Username",
                     "Användarnamnet är redan upptaget.");
 
-                return View(model);
+                return View("EditProfile", model);
             }
 
             // Filuppladdning implementeras senare
@@ -121,7 +120,7 @@ namespace Othello.Controllers
                     "ProfilePicture",
                     "Filuppladdning är ännu inte tillgänglig.");
 
-                return View(model);
+                return View("EditProfile", model);
             }
 
             // Uppdaterar användarnamnet
@@ -135,7 +134,7 @@ namespace Othello.Controllers
 
             TempData["SuccessMessage"] = "Din profil har uppdaterats!";
 
-            return RedirectToAction("Index");
+            return RedirectToAction("MyProfile");
         }
     }
 }

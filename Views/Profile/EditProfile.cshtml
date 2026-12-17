@@ -1,0 +1,52 @@
+@model Othello.ViewModels.EditProfileViewModel
+
+@{
+    ViewData["Title"] = "Redigera profil";
+}
+
+<h1>Redigera profil</h1>
+
+<img src="@(Model.CurrentProfilePicture ?? "/images/profile-picture.png")"
+     alt="Profilbild"
+     class="profile-picture" />
+
+<form asp-controller="Profile"
+      asp-action="Edit"
+      method="post"
+      enctype="multipart/form-data">
+
+    <div class="mb-3">
+        <label asp-for="Username">Användarnamn</label>
+
+        <input asp-for="Username" class="form-control" />
+
+        <span asp-validation-for="Username"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="ProfilePicture">Byt profilbild</label>
+
+        <input asp-for="ProfilePicture"
+               type="file"
+               accept="image/jpeg,image/png"
+               class="form-control"
+               disabled />
+
+        <small>Filuppladdning kommer senare.</small>
+
+        <span asp-validation-for="ProfilePicture"
+              class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Spara ändringar
+    </button>
+
+    <a asp-controller="Profile"
+       asp-action="MyProfile"
+       class="btn btn-secondary">
+        Avbryt
+    </a>
+
+</form>

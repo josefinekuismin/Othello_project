@@ -1,0 +1,23 @@
+@model Othello.ViewModels.ProfileViewModel
+
+@{
+    ViewData["Title"] = "Min profil";
+}
+
+<h1>Min profil</h1>
+
+<img src="@(Model.ProfilePicture ?? "/images/profile-picture.png")"
+     alt="Profilbild"
+     class="profile-picture" />
+
+<h2>@Model.Username</h2>
+
+<p>E-postadress: @Model.Email</p>
+
+<a asp-controller="Profile" asp-action="Edit">
+    Redigera profil
+</a>
+
+<a asp-controller="Profile" asp-action="Delete">
+    Ta bort konto
+</a>
