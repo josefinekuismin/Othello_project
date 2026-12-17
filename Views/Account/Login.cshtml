@@ -3,6 +3,13 @@
 }
 <p>Eventuella felmeddelanden: @ViewBag.error</p>
 <h1>Logga in</h1>
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success">
+        @TempData["SuccessMessage"]
+    </div>
+}
+
 <div class="row">
     <div class="col-md-4">
         <form asp-controller="Account" asp-action="Login" method="post">
