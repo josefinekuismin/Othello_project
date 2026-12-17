@@ -185,6 +185,80 @@ namespace Othello.Controllers
 
             return View(gameboard);
         }
+        // Avbryter en väntande match
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(int id)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            // Startar en databastransaktion
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable);
+
+            // Hämtar matchen
+            var game = await _context.Game.FindAsync(id);
+
+            if (game == null)
+            {
+                return NotFound();
+            }
+
+            // Kontrollerar att matchen inte har börjat
+            if (game.Status != GameStatus.Waiting)
+            {
+                return RedirectToAction("Index", new { id });
+            }
+
+            // Hämtar matchens spelare
+            var gamePlayers = await _context.GamePlayer
+                .Where(gp => gp.GameId == id)
+                .ToListAsync();
+
+            // Kontrollerar att användaren äger den väntande matchen
+            if (gamePlayers.Count != 1 ||
+                gamePlayers[0].UserId != userId.Value)
+            {
+                return StatusCode(403);
+            }
+
+            // Hämtar spelbrädet
+            var gameboard = await _context.Gameboard
+                .FirstOrDefaultAsync(gb => gb.GameId == id);
+
+            // Raderar spelbrädet
+            if (gameboard != null)
+            {
+                _context.Gameboard.Remove(gameboard);
+            }
+
+            // Raderar spelaren från matchen
+            _context.GamePlayer.RemoveRange(gamePlayers);
+
+            // Raderar matchen
+            _context.Game.Remove(game);
+
+            // Sparar ändringarna
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
+
+            // Tar bort matchens ID från sessionen
+            if (HttpContext.Session.GetInt32("GameId") == id)
+            {
+                HttpContext.Session.Remove("GameId");
+            }
+
+            TempData["SuccessMessage"] = "Game cancelled.";
+
+            return RedirectToAction("Index", "Home");
+        }
     }
 }
 
