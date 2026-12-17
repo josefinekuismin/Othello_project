@@ -47,13 +47,38 @@ namespace Othello.Services
             return board;
         }
 
-
-        public bool IsMoveValid()
+        public MoveModel CreateMove()
         {
+            MoveModel move = new MoveModel();
+
+            return move;
+        }
+
+        public async Task<MoveModel?> GetMove(int gamePlayerId)
+        {
+            return await _context.Move.FirstOrDefaultAsync(g => g.Id == gamePlayerId);
+
+        }
+
+
+        public bool IsMoveValid(int gamePlayerId)
+        {
+            var move = GetMove(gamePlayerId);
             return false;
         }
 
-        //public void UpdateGameboard(int gameID, int row, int col)  { }
+        public void UpdateGameboard(int gameID, int row, int col)
+        {
+            var gameboard = GetGameboard(gameID);
+            // Hämta den senaste draget
+            // Spara till databasen
+
+        }
+
+        public void SaveMove(int row, int col) 
+        {
+            // Kod här
+        }
 
         public async Task<GameboardModel?> GetGameboard(int gameID)
         {
