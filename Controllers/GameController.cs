@@ -12,7 +12,6 @@ namespace Othello.Controllers
             {
                 _gameService = gameService;
             }
-
             public IActionResult Index()
             {
                 if (HttpContext.Session.GetInt32("UserId") == null)
