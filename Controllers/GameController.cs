@@ -1,27 +1,190 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-using Othello.Services;
+using Microsoft.EntityFrameworkCore;
+using Othello.Models;
+using Othello.ViewModels;
 using Othello_project.Data;
+using Othello.Services;
 
 namespace Othello.Controllers
 {
     public class GameController : Controller
-    {       
-            private readonly GameService _gameService;
+    {
+        private readonly ApplicationDbContext _context;
+        private readonly GameService _gameService;
 
-            public GameController(GameService gameService)
+        public GameController(
+            ApplicationDbContext context,
+            GameService gameService)
+        {
+            _context = context;
+            _gameService = gameService;
+        }
+
+        // Skapar en ny match
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create()
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
             {
-                _gameService = gameService;
+                return RedirectToAction("Login", "Account");
             }
-            public IActionResult Index()
+
+            var user = await _context.User.FindAsync(userId.Value);
+
+            if (user == null)
             {
-                if (HttpContext.Session.GetInt32("UserId") == null)
-                {
-                    return RedirectToAction("Index", "Account", new { area = "" });
-                }
-
-                _gameService.CreateBoard(HttpContext.Session.GetInt32("GameId"));
-
-                return View();
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Account");
             }
+
+            // Startar en databastransaktion
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync();
+
+            // Skapar matchen
+            var game = new GameModel
+            {
+                Status = GameStatus.Waiting,
+                CurrentColor = PlayerColor.Black,
+                BlackScore = 2,
+                WhiteScore = 2
+            };
+
+            _context.Game.Add(game);
+
+            await _context.SaveChangesAsync();
+
+            // Hämtar det genererade Game-ID:t
+            int gameId = game.Id;
+
+            // Anropar Sveas metod för att skapa spelbrädet
+            await _gameService.CreateBoard(gameId);
+
+            // Kopplar den första spelaren till matchen
+            var gamePlayer = new GamePlayerModel
+            {
+                GameId = gameId,
+                UserId = userId.Value,
+
+                Color = Random.Shared.Next(2) == 0
+                    ? PlayerColor.Black
+                    : PlayerColor.White
+            };
+
+            _context.GamePlayer.Add(gamePlayer);
+
+            await _context.SaveChangesAsync();
+
+            // Slutför transaktionen
+            await transaction.CommitAsync();
+
+            // Sparar matchens ID i sessionen
+            HttpContext.Session.SetInt32("GameId", gameId);
+
+            return RedirectToAction(
+                "Waiting", new { id = gameId });
+        }
+
+        // Visar väntesidan
+        [HttpGet]
+        public async Task<IActionResult> Waiting(int id)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            var user = await _context.User.FindAsync(userId.Value);
+
+            if (user == null)
+            {
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Account");
+            }
+
+            // Hämtar matchen
+            var game = await _context.Game.FindAsync(id);
+
+            if (game == null)
+            {
+                return NotFound();
+            }
+
+            // Kontrollerar att användaren tillhör matchen
+            var gamePlayer = await _context.GamePlayer
+                .FirstOrDefaultAsync(gp =>
+                    gp.GameId == id &&
+                    gp.UserId == userId.Value);
+
+            if (gamePlayer == null)
+            {
+                return StatusCode(403);
+            }
+
+            var model = new WaitingGameViewModel
+            {
+                GameId = game.Id,
+                Username = user.Username,
+                ProfilePicture = user.ProfilePicture,
+                Color = gamePlayer.Color,
+                Status = game.Status
+            };
+
+            return View(model);
+        }
+
+        // Visar spelvyn
+        [HttpGet]
+        public async Task<IActionResult> Index(int id)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            var game = await _context.Game.FindAsync(id);
+
+            if (game == null)
+            {
+                return NotFound();
+            }
+
+            // Kontrollerar att användaren tillhör matchen
+            var isPlayer = await _context.GamePlayer
+                .AnyAsync(gp =>
+                    gp.GameId == id &&
+                    gp.UserId == userId.Value);
+
+            if (!isPlayer)
+            {
+                return StatusCode(403);
+            }
+
+            // Om matchen fortfarande väntar på en motståndare
+            if (game.Status == GameStatus.Waiting)
+            {
+                return RedirectToAction("Waiting", new { id });
+            }
+
+            // Hämtar det befintliga spelbrädet
+            var gameboard = await _gameService.GetGameboard(id);
+
+            if (gameboard == null)
+            {
+                return NotFound();
+            }
+
+            HttpContext.Session.SetInt32("GameId", id);
+
+            return View(gameboard);
+        }
     }
 }
+

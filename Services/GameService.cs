@@ -6,7 +6,6 @@ namespace Othello.Services
 {
     public class GameService
     {
-        private string gameboard;
         private readonly ApplicationDbContext _context;
 
         public GameService(ApplicationDbContext applicationDbContext)
@@ -14,7 +13,7 @@ namespace Othello.Services
             _context = applicationDbContext;
         }
 
-        public async Task<int[,]> CreateBoard(int? gameId)
+        public async Task<int[,]> CreateBoard(int gameId)
         {
             // Initiera
             int[,] board = new int[8,8];

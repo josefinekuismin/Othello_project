@@ -1,10 +1,46 @@
 ﻿@inject IHttpContextAccessor Accessor
 
 @{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Home";
+    var username = Context.Session.GetString("Username");
 }
 
 <div class="text-center">
-    <h1 class="display-4">Welcome @Accessor.HttpContext.Session.GetString("Username")</h1>
-    <a asp-controller="Account" asp-action="Logout" class="btn btn-primary" style="margin:1em">Logga ut</a><br />
+
+    <h1 class="display-4">Welcome @username!</h1>
+
+    <div class="d-grid gap-3 mx-auto mt-4"
+         style="max-width: 300px;">
+
+        <form asp-controller="Game"
+              asp-action="Create"
+              method="post">
+
+            <button type="submit"
+                    class="btn btn-success w-100">
+                Create Game
+            </button>
+
+        </form>
+
+        <a asp-controller="Game"
+           asp-action="Join"
+           class="btn btn-primary">
+            Join Game
+        </a>
+
+        <a asp-controller="Profile"
+           asp-action="MyProfile"
+           class="btn btn-secondary">
+            My Profile
+        </a>
+
+        <a asp-controller="Account"
+           asp-action="Logout"
+           class="btn btn-outline-danger mt-3">
+            Log Out
+        </a>
+
+    </div>
+
 </div>

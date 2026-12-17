@@ -24,6 +24,7 @@ builder.Services.AddSession(options =>
 
 // Registrerar StorageService
 builder.Services.AddHttpClient<StorageService>();
+builder.Services.AddScoped<GameService>();
 
 var app = builder.Build();
 
