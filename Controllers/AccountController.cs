@@ -92,7 +92,7 @@ namespace Othello.Controllers
                 HttpContext.Session.SetInt32("UserId", newUser.Id);
                 HttpContext.Session.SetString("Username", newUser.Username);
 
-                return View("Index", "Home");
+                return RedirectToAction("Index", "Home");
             }
             ViewBag.error = "Lösenorden stämmer inte överens";
             return View("Register",inputRegisterViewModel);

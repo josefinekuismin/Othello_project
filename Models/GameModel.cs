@@ -19,5 +19,5 @@ public class GameModel
 
     public GameboardModel GameBoard {get; set;}
 
-    //test
+    
 }
