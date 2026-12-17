@@ -1,5 +1,7 @@
 using Othello_project.Data;
 using Microsoft.EntityFrameworkCore;
+using Othello.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -19,6 +21,9 @@ builder.Services.AddSession(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
 });
+
+// Registrerar StorageService
+builder.Services.AddHttpClient<StorageService>();
 
 var app = builder.Build();
 

@@ -18,7 +18,8 @@
     <div class="mb-3">
         <label asp-for="Username">Användarnamn</label>
 
-        <input asp-for="Username" class="form-control" />
+        <input asp-for="Username"
+               class="form-control" />
 
         <span asp-validation-for="Username"
               class="text-danger"></span>
@@ -30,10 +31,11 @@
         <input asp-for="ProfilePicture"
                type="file"
                accept="image/jpeg,image/png"
-               class="form-control"
-               disabled />
+               class="form-control" />
 
-        <small>Filuppladdning kommer senare.</small>
+        <small class="text-muted">
+            JPG eller PNG. Max 5 MB.
+        </small>
 
         <span asp-validation-for="ProfilePicture"
               class="text-danger"></span>

@@ -3,18 +3,24 @@ using Microsoft.EntityFrameworkCore;
 using Othello.Models;
 using Othello.ViewModels;
 using Othello_project.Data;
+using Othello.Services;
 
 namespace Othello.Controllers
 {
     public class ProfileController : Controller
     {
         private readonly ApplicationDbContext _context;
+        private readonly StorageService _storageService;
 
-        public ProfileController(ApplicationDbContext context)
+        public ProfileController(
+            ApplicationDbContext context,
+            StorageService storageService)
         {
             _context = context;
+            _storageService = storageService;
         }
 
+        // Visar användarens profil
         [HttpGet]
         public async Task<IActionResult> MyProfile()
         {
@@ -113,28 +119,129 @@ namespace Othello.Controllers
                 return View("EditProfile", model);
             }
 
-            // Filuppladdning implementeras senare
+            // Kontrollerar om användaren valt en ny profilbild
             if (model.ProfilePicture != null)
             {
-                ModelState.AddModelError(
-                    "ProfilePicture",
-                    "Filuppladdning är ännu inte tillgänglig.");
+                var validationError =
+                    await ValidateProfilePictureAsync(
+                        model.ProfilePicture);
 
-                return View("EditProfile", model);
+                if (validationError != null)
+                {
+                    ModelState.AddModelError(
+                        "ProfilePicture",
+                        validationError);
+
+                    return View("EditProfile", model);
+                }
+
+                try
+                {
+                    // Laddar upp bilden till Supabase Storage
+                    var imageUrl =
+                        await _storageService.UploadProfilePictureAsync(
+                            model.ProfilePicture);
+
+                    // Sparar bildens URL på användaren
+                    user.ProfilePicture = imageUrl;
+                }
+                catch (HttpRequestException)
+                {
+                    ModelState.AddModelError(
+                        "ProfilePicture",
+                        "Bilden kunde inte laddas upp. Försök igen.");
+
+                    return View("EditProfile", model);
+                }
             }
 
             // Uppdaterar användarnamnet
             user.Username = model.Username;
 
+            // Sparar ändringarna i databasen
             await _context.SaveChangesAsync();
 
             // Uppdaterar användarnamnet i sessionen
             HttpContext.Session.SetString(
                 "Username", user.Username);
 
-            TempData["SuccessMessage"] = "Din profil har uppdaterats!";
+            TempData["SuccessMessage"] =
+                "Din profil har uppdaterats!";
 
             return RedirectToAction("MyProfile");
+        }
+
+        // Validerar profilbildens storlek, filtyp och filsignatur
+        private async Task<string?> ValidateProfilePictureAsync(
+            IFormFile file)
+        {
+            // Maximal filstorlek: 5 MB
+            const long maxFileSize = 5 * 1024 * 1024;
+
+            // Kontrollerar att filen inte är tom
+            if (file.Length == 0)
+            {
+                return "Filen är tom.";
+            }
+
+            // Kontrollerar filstorleken
+            if (file.Length > maxFileSize)
+            {
+                return "Bilden får vara max 5 MB.";
+            }
+
+            // Hämtar filens ändelse
+            var extension = Path.GetExtension(file.FileName)
+                .ToLowerInvariant();
+
+            // Kontrollerar tillåtna filändelser
+            if (extension != ".jpg" &&
+                extension != ".jpeg" &&
+                extension != ".png")
+            {
+                return "Endast JPG- och PNG-bilder är tillåtna.";
+            }
+
+            // Läser filens första åtta bytes
+            using var stream = file.OpenReadStream();
+
+            var header = new byte[8];
+
+            int bytesRead = await stream.ReadAtLeastAsync(
+                header,
+                header.Length,
+                false);
+
+            // Kontrollerar PNG-signaturen
+            bool isPng = bytesRead >= 8 &&
+                header.SequenceEqual(new byte[]
+                {
+                    137, 80, 78, 71, 13, 10, 26, 10
+                });
+
+            // Kontrollerar JPEG-signaturen
+            bool isJpeg = bytesRead >= 3 &&
+                header[0] == 255 &&
+                header[1] == 216 &&
+                header[2] == 255;
+
+            // Godkänner PNG-bilder
+            if (isPng &&
+                extension == ".png" &&
+                file.ContentType == "image/png")
+            {
+                return null;
+            }
+
+            // Godkänner JPEG-bilder
+            if (isJpeg &&
+                (extension == ".jpg" || extension == ".jpeg") &&
+                file.ContentType == "image/jpeg")
+            {
+                return null;
+            }
+
+            return "Filen är inte en tillåten bild.";
         }
     }
 }
