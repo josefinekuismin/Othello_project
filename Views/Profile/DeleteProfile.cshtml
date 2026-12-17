@@ -1,0 +1,44 @@
+@model Othello.ViewModels.ProfileViewModel
+
+@{
+    ViewData["Title"] = "Ta bort konto";
+}
+
+<h1>Ta bort konto</h1>
+
+<img src="@(Model.ProfilePicture ?? "/images/profile-picture.png")"
+     alt="Profilbild"
+     class="profile-picture" />
+
+<h2>@Model.Username</h2>
+
+<p>E-postadress: @Model.Email</p>
+
+<div class="alert alert-danger">
+    <strong>Är du säker på att du vill radera ditt konto?</strong>
+
+    <p>
+        Ditt användarkonto kommer att tas bort permanent.
+        Denna åtgärd går inte att ångra.
+    </p>
+</div>
+
+<form asp-controller="Profile"
+      asp-action="DeleteConfirmed"
+      method="post">
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger">
+    </div>
+
+    <button type="submit" class="btn btn-danger">
+        Ja, radera mitt konto
+    </button>
+
+    <a asp-controller="Profile"
+       asp-action="MyProfile"
+       class="btn btn-secondary">
+        Avbryt
+    </a>
+
+</form>

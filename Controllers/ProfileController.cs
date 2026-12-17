@@ -219,6 +219,104 @@ namespace Othello.Controllers
             return RedirectToAction("MyProfile");
         }
 
+        // Visar bekräftelsesidan för borttagning av konto
+        [HttpGet]
+        public async Task<IActionResult> Delete()
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            var user = await _context.User.FindAsync(userId.Value);
+
+            if (user == null)
+            {
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Account");
+            }
+
+            var model = new ProfileViewModel
+            {
+                Username = user.Username,
+                Email = user.Email,
+                ProfilePicture = user.ProfilePicture
+            };
+
+            return View("DeleteProfile", model);
+        }
+
+        // Raderar användarens konto
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed()
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            var user = await _context.User.FindAsync(userId.Value);
+
+            if (user == null)
+            {
+                HttpContext.Session.Clear();
+                return RedirectToAction("Login", "Account");
+            }
+
+            // Sparar profilbildens URL innan användaren raderas
+            var profilePicture = user.ProfilePicture;
+
+            // Raderar användaren från databasen
+            try
+            {
+                _context.User.Remove(user);
+
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Kontot kunde inte raderas.");
+
+                var model = new ProfileViewModel
+                {
+                    Username = user.Username,
+                    Email = user.Email,
+                    ProfilePicture = user.ProfilePicture
+                };
+
+                return View("DeleteProfile", model);
+            }
+
+            // Raderar profilbilden från Supabase Storage
+            try
+            {
+                await _storageService.DeleteProfilePictureAsync(
+                    profilePicture);
+            }
+            catch (HttpRequestException)
+            {
+                Console.WriteLine(
+                    "Profilbilden kunde inte raderas från Storage.");
+            }
+            finally
+            {
+                // Loggar ut användaren
+                HttpContext.Session.Clear();
+            }
+
+            TempData["SuccessMessage"] =
+                "Ditt användarkonto har raderats.";
+
+            return RedirectToAction("Login", "Account");
+        }
+
         // Validerar profilbildens storlek, filtyp och filsignatur
         private async Task<string?> ValidateProfilePictureAsync(
             IFormFile file)
