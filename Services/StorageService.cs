@@ -76,5 +76,64 @@ namespace Othello.Services
             // Returnerar bildens publika URL
             return $"{_supabaseUrl}/storage/v1/object/public/{_bucket}/{fileName}";
         }
+        public async Task DeleteProfilePictureAsync(string? imageUrl)
+        {
+            // Ingen egen profilbild finns
+            if (string.IsNullOrWhiteSpace(imageUrl))
+            {
+                return;
+            }
+
+            // Kontrollerar att bilden tillhör vår bucket
+            var publicUrl =
+                $"{_supabaseUrl}/storage/v1/object/public/{_bucket}/";
+
+            if (!imageUrl.StartsWith(publicUrl, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            // Hämtar filnamnet från bildens URL
+            var fileName = imageUrl.Substring(publicUrl.Length);
+
+            // Kontrollerar att det är ett filnamn som vi har skapat
+            if (!Guid.TryParseExact(
+                Path.GetFileNameWithoutExtension(fileName),
+                "D",
+                out _) ||
+                fileName.Contains('/') ||
+                fileName.Contains('\\'))
+            {
+                return;
+            }
+
+            // Adressen för borttagning
+            var deleteUrl =
+                $"{_supabaseUrl}/storage/v1/object/{_bucket}/{Uri.EscapeDataString(fileName)}";
+
+            using var request = new HttpRequestMessage(
+                HttpMethod.Delete, deleteUrl);
+
+            request.Headers.Add("apikey", _secretKey);
+
+            // Stöd för äldre service_role-nycklar
+            if (!_secretKey.StartsWith("sb_secret_"))
+            {
+                request.Headers.Authorization =
+                    new AuthenticationHeaderValue(
+                        "Bearer", _secretKey);
+            }
+
+            using var response =
+                await _httpClient.SendAsync(request);
+
+            // Bilden är redan borttagen
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return;
+            }
+
+            response.EnsureSuccessStatusCode();
+        }
     }
 }

@@ -99,6 +99,11 @@ namespace Othello.Controllers
             }
 
             model.CurrentProfilePicture = user.ProfilePicture;
+            // Sparar adressen till den gamla profilbilden
+            var oldProfilePicture = user.ProfilePicture;
+
+            // Håller reda på om en ny bild har laddats upp
+            string? newProfilePicture = null;
 
             if (!ModelState.IsValid)
             {
@@ -144,6 +149,8 @@ namespace Othello.Controllers
 
                     // Sparar bildens URL på användaren
                     user.ProfilePicture = imageUrl;
+                    user.ProfilePicture = imageUrl;
+                    newProfilePicture = imageUrl;
                 }
                 catch (HttpRequestException)
                 {
@@ -158,8 +165,49 @@ namespace Othello.Controllers
             // Uppdaterar användarnamnet
             user.Username = model.Username;
 
-            // Sparar ändringarna i databasen
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Försöker radera den nya bilden om databassparningen misslyckas
+                if (newProfilePicture != null)
+                {
+                    try
+                    {
+                        await _storageService.DeleteProfilePictureAsync(
+                            newProfilePicture);
+                    }
+                    catch (HttpRequestException)
+                    {
+                        Console.WriteLine(
+                            "Den nya profilbilden kunde inte raderas.");
+                    }
+                }
+
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Profilen kunde inte sparas. Försök igen.");
+
+                return View("EditProfile", model);
+            }
+
+            // Raderar den gamla bilden efter lyckad databassparning
+            if (newProfilePicture != null &&
+                oldProfilePicture != newProfilePicture)
+            {
+                try
+                {
+                    await _storageService.DeleteProfilePictureAsync(
+                        oldProfilePicture);
+                }
+                catch (HttpRequestException)
+                {
+                    Console.WriteLine(
+                        "Den gamla profilbilden kunde inte raderas.");
+                }
+            }
 
             // Uppdaterar användarnamnet i sessionen
             HttpContext.Session.SetString(
