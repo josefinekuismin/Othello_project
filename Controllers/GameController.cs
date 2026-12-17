@@ -259,6 +259,155 @@ namespace Othello.Controllers
 
             return RedirectToAction("Index", "Home");
         }
+        // Visar sidan för att ansluta till en match
+        [HttpGet]
+        public IActionResult Join()
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            return View(new JoinGameViewModel());
+        }
+
+        // Ansluter användaren till en befintlig match
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Join(JoinGameViewModel model)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return RedirectToAction("Login", "Account");
+            }
+
+            // Kontrollerar att användaren fortfarande finns
+            var user = await _context.User.FindAsync(userId.Value);
+
+            if (user == null)
+            {
+                HttpContext.Session.Clear();
+
+                return RedirectToAction("Login", "Account");
+            }
+
+            // Kontrollerar formuläret
+            if (!ModelState.IsValid || model.GameId == null)
+            {
+                return View(model);
+            }
+
+            int gameId = model.GameId.Value;
+
+            // Skyddar mot samtidiga anslutningar och avbrytningar
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable);
+
+            try
+            {
+                // Hämtar matchen
+                var game = await _context.Game.FindAsync(gameId);
+
+                if (game == null)
+                {
+                    ModelState.AddModelError(
+                        "GameId",
+                        "Game not found.");
+
+                    return View(model);
+                }
+
+                // Kontrollerar matchens status
+                if (game.Status != GameStatus.Waiting)
+                {
+                    ModelState.AddModelError(
+                        "GameId",
+                        "This game is no longer available.");
+
+                    return View(model);
+                }
+
+                // Hämtar matchens befintliga spelare
+                var gamePlayers = await _context.GamePlayer
+                    .Where(gp => gp.GameId == gameId)
+                    .ToListAsync();
+
+                // Förhindrar att användaren spelar mot sig själv
+                if (gamePlayers.Any(gp => gp.UserId == userId.Value))
+                {
+                    ModelState.AddModelError(
+                        "GameId",
+                        "You cannot join your own game.");
+
+                    return View(model);
+                }
+
+                // Kontrollerar att exakt en spelare väntar
+                if (gamePlayers.Count != 1)
+                {
+                    ModelState.AddModelError(
+                        "GameId",
+                        "This game is not available.");
+
+                    return View(model);
+                }
+
+                // Hämtar den första spelaren
+                var firstPlayer = gamePlayers[0];
+
+                // Tilldelar den andra spelaren motsatt färg
+                var secondPlayer = new GamePlayerModel
+                {
+                    GameId = gameId,
+                    UserId = userId.Value,
+
+                    Color = firstPlayer.Color == PlayerColor.Black
+                        ? PlayerColor.White
+                        : PlayerColor.Black
+                };
+
+                // Lägger till spelaren i matchen
+                _context.GamePlayer.Add(secondPlayer);
+
+                // Startar matchen
+                game.Status = GameStatus.InProgress;
+
+                // Svart börjar alltid
+                game.CurrentColor = PlayerColor.Black;
+
+                await _context.SaveChangesAsync();
+
+                await transaction.CommitAsync();
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Unable to join the game. Please try again.");
+
+                return View(model);
+            }
+            catch (Npgsql.PostgresException ex)
+                when (ex.SqlState == "40001")
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "The game has changed. Please try again.");
+
+                return View(model);
+            }
+
+            // Sparar matchens ID i sessionen
+            HttpContext.Session.SetInt32("GameId", gameId);
+
+            // Skickar användaren till spelvyn
+            return RedirectToAction("Index", new { id = gameId });
+        }
     }
 }
 
