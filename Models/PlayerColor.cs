@@ -4,4 +4,5 @@ public enum PlayerColor
 {
     Black = 1,
     White = 2
+
 }
