@@ -61,22 +61,31 @@ namespace Othello.Services
             return boardArray;
         }
 
-        public async Task<int[,]> GetGameboard(int gameID)
+        public async Task<GameboardModel> GetGameboardModel(int boardId)
         {
-            GameboardModel board = await _context.Gameboard.FirstOrDefaultAsync(g => g.GameId == gameID);
-            string boardString = board.BoardState;
-            return GameboardToArray(boardString);
+            return await _context.Gameboard.FindAsync(boardId);
+           
         }
-
-        public async Task UpdateGameboard(GamePlayerModel player, int row, int col)
+        
+        public async Task UpdateBoard(int boardId,GamePlayerModel player, int row, int col)
         {
-            int[,] gameboard = await GetGameboard(player.GameId);
-            gameboard[row, col] = (int)player.Color;
+            GameboardModel oldBoard = await GetGameboardModel(boardId);
+            int[,] tempArray = GameboardToArray(oldBoard.BoardState);
+            tempArray[row, col] = (int)player.Color;
+            GameboardModel newBoard = new GameboardModel
+            {
+                Id = boardId,
+                GameId = player.GameId,
+                BoardState = GameboardToString(tempArray)
+            };
 
+            //detach this entity from the database
+            _context.Gameboard.Entry(oldBoard).State = EntityState.Detached;
 
-           // await _context.Gameboard.
-            // await MakeMove(player,row,col);
-       }
+            //set the state from the entity that you just received to modified 
+            _context.Gameboard.Entry(newBoard).State = EntityState.Modified;
+            _context.SaveChanges();
+        }
 
         public int[,] CalculateLegalMoves(GameboardModel gameboard, GamePlayerModel player)
         {
@@ -170,33 +179,32 @@ namespace Othello.Services
             return checkLineMatch(color,deltaRow,deltaCol,row+deltaRow,col+deltaCol,boardArray);
         }
 
-        public async Task<MoveModel> MakeMove(GamePlayerModel player, int row, int col, int[,] boardArray)
+        public async Task MakeMove(GamePlayerModel player, int row, int col, GameboardModel board)
         {
-            MoveModel newMove = new MoveModel
+            // Hämtar alla giltiga drag utifrån det nuvarande brädet
+            int[,] legalMoves = CalculateLegalMoves(board, player);
+
+            if (legalMoves[row,col] == (int)player.Color)
             {
-                GamePlayerId = player.Id,
-                Row = row,
-                Col = col,
-                Timestamp = DateTime.UtcNow
-            };
+                MoveModel newMove = new MoveModel
+                {
+                    Id = player.GameId,
+                    GamePlayerId = player.Id,
+                    Row = row,
+                    Col = col,
+                    Timestamp = DateTime.UtcNow
+                };
 
-            await _context.Move.Add(newMove);
-            await _context.SaveChangesAsync();
-            return newMove;
+                // Gör drag och uppdatera spelplanen
+                _context.Move.Add(newMove);
+                await _context.SaveChangesAsync();
+                await UpdateBoard(board.Id, player, row, col);
+            }
+            else
+            {
+                throw new Exception("Draget är inte giltigt");
+            }
         }
-
-        public async Task<MoveModel?> GetMove(int gamePlayerId)
-        {
-            return await _context.Move.FirstOrDefaultAsync(g => g.Id == gamePlayerId);
-
-        }
-       
-
-        public void SaveMove(int row, int col) 
-        {
-            // Kod här
-        }
-
        
     }
 }

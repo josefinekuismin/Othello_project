@@ -174,16 +174,16 @@ namespace Othello.Controllers
             }
 
             // Hämtar det befintliga spelbrädet
-            var gameboard = await _gameService.GetGameboard(id);
+            var gameboard = await _gameService.GetGameboardModel(id);
 
-            if (gameboard == null)
+            if (gameboard.BoardState == null)
             {
                 return NotFound();
             }
 
             HttpContext.Session.SetInt32("GameId", id);
 
-            return View(gameboard);
+            return View(gameboard.BoardState);
         }
         // Avbryter en väntande match
         [HttpPost]
