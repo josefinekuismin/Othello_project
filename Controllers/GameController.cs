@@ -140,7 +140,7 @@ namespace Othello.Controllers
 
         // Visar spelvyn
         [HttpGet]
-        public async Task<IActionResult> Index(int id)
+        public async Task<IActionResult> Index(int gameId)
         {
             var userId = HttpContext.Session.GetInt32("UserId");
 
@@ -149,7 +149,7 @@ namespace Othello.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            var game = await _context.Game.FindAsync(id);
+            var game = await _context.Game.FindAsync(gameId);
 
             if (game == null)
             {
@@ -159,7 +159,7 @@ namespace Othello.Controllers
             // Kontrollerar att användaren tillhör matchen
             var isPlayer = await _context.GamePlayer
                 .AnyAsync(gp =>
-                    gp.GameId == id &&
+                    gp.GameId == gameId &&
                     gp.UserId == userId.Value);
 
             if (!isPlayer)
@@ -170,21 +170,43 @@ namespace Othello.Controllers
             // Om matchen fortfarande väntar på en motståndare
             if (game.Status == GameStatus.Waiting)
             {
-                return RedirectToAction("Waiting", new { id });
+                return RedirectToAction("Waiting", new { gameId });
             }
 
             // Hämtar det befintliga spelbrädet
-            var gameboard = await _gameService.GetGameboardModel(id);
+            var gameboard = await _gameService.GetGameboardModel(gameId);
 
             if (gameboard.BoardState == null)
             {
                 return NotFound();
             }
 
-            HttpContext.Session.SetInt32("GameId", id);
+            ActiveGameViewModel activeGameView = new ActiveGameViewModel
+            {
+                BoardState = gameboard.BoardState,
+                Players =  await _gameService.GetPlayers(gameId)
+            };          
 
-            return View(gameboard.BoardState);
+            HttpContext.Session.SetInt32("GameId", gameId);
+
+            return View("Index", activeGameView);
         }
+
+        // Någon sorts rekursiv eller liknande funktion som fortsätter tills en spelare vinner
+        [HttpPost]
+        public IActionResult MakeDraw(ActiveGameViewModel viewModel)
+        {
+            if (_gameService.hasWinner(viewModel.Players[0].Game))
+            {
+                return View("FinishedGame");
+            }
+            else
+            {
+
+                return RedirectToAction("Index",viewModel);
+            }
+        }
+
         // Avbryter en väntande match
         [HttpPost]
         [ValidateAntiForgeryToken]

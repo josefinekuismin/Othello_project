@@ -13,6 +13,12 @@ namespace Othello.Services
             _context = applicationDbContext;
         }
 
+        public async Task<List<GamePlayerModel>> GetPlayers(int gameId)
+        {
+            List<GamePlayerModel> players = await _context.GamePlayer.Where(p => p.GameId == gameId).ToListAsync();
+            return players;
+        }
+
         public async Task<int[,]> CreateBoard(int gameId)
         {
             // Initiera
@@ -55,7 +61,7 @@ namespace Othello.Services
             {
                 for (int col = 0; col < 8; col++)
                 {
-                    boardArray[row, col] = boardString[row + col];
+                    boardArray[row, col] = int.Parse(boardString[row * 8 + col].ToString());
                 }
             }
             return boardArray;
@@ -107,7 +113,7 @@ namespace Othello.Services
                         bool ww = adjacentSupport(player, 0, -1, row, col, gameboardArray);
                         bool ee = adjacentSupport(player, 0, 1, row, col, gameboardArray);
 
-                        if (nn || nw || ne|| ss || sw || se || ww || ee)
+                        if (nn || nw || ne || ss || sw || se || ww || ee)
                         {
                             legalMoves[row, col] = (int)player.Color;
                         }
@@ -203,6 +209,73 @@ namespace Othello.Services
             else
             {
                 throw new Exception("Draget är inte giltigt");
+            }
+        }
+
+        public void PassTurn(GameModel game, GameboardModel board)
+        {
+                      
+            
+        }
+
+        public bool hasWinner(GamePlayerModel playerBlack, GamePlayerModel playerWhite, GameboardModel board)
+        {
+            bool fullBoard = true;
+            // Kollar om spelplanen är full
+            int[,] boardArray = GameboardToArray(board.BoardState);
+            foreach (int x in boardArray)
+            {
+                if(x == 0)
+                {
+                    fullBoard = false;
+                    break;
+                }
+            }
+
+            if(fullBoard)
+            {
+                return true;
+            }
+
+            // kollar om möjliga drag finns kvar för minst en spelare
+            bool blackCanMove = false;
+            bool whiteCanMove = false;
+
+            int[,] availableMovesBlack = CalculateLegalMoves(board, playerBlack);
+            int[,] availableMovesWhite = CalculateLegalMoves(board, playerWhite);
+
+            for (int row = 0; row < 8; row++)
+            {
+                for (int col = 0; col < 8; col++)
+                {
+                    if (availableMovesBlack[row,col] != 0)
+                    {
+                        blackCanMove = true;
+                    }
+                    if (availableMovesWhite[row, col] != 0)
+                    {
+                        whiteCanMove = true;
+                    }
+
+                }
+            }
+            return !blackCanMove && !whiteCanMove;
+        }
+
+        public int getPlayerScore(GamePlayerModel player)
+        {
+            if(player.Color == PlayerColor.Black)
+            {
+                return player.Game.BlackScore;
+            }
+
+            if (player.Color == PlayerColor.White)
+            {
+                return player.Game.WhiteScore;
+            }
+            else
+            {
+                return 0;
             }
         }
        
