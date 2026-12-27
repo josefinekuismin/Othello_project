@@ -194,17 +194,16 @@ namespace Othello.Controllers
 
         // Någon sorts rekursiv eller liknande funktion som fortsätter tills en spelare vinner
         [HttpPost]
-        public IActionResult MakeDraw(ActiveGameViewModel viewModel)
+        public IActionResult MakeMove(int row, int col, int gameId)
         {
-            if (_gameService.hasWinner(viewModel.Players[0].Game))
-            {
-                return View("FinishedGame");
-            }
-            else
-            {
+            var playerId = HttpContext.Session.GetInt32("UserId");
 
-                return RedirectToAction("Index",viewModel);
-            }
+            _gameService.PlayTurn(row, col, gameId,userId);
+        }
+
+        public IActionResult FinishGame()
+        {
+            return View();
         }
 
         // Avbryter en väntande match
