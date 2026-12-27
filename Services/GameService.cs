@@ -1,7 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Othello.Models;
 using Othello_project.Data;
-using System.Numerics;
 
 namespace Othello.Services
 {
@@ -12,12 +11,6 @@ namespace Othello.Services
         public GameService(ApplicationDbContext applicationDbContext)
         {
             _context = applicationDbContext;
-        }
-
-        public async Task<List<GamePlayerModel>> GetPlayers(int gameId)
-        {
-            List<GamePlayerModel> players = await _context.GamePlayer.Where(p => p.GameId == gameId).ToListAsync();
-            return players;
         }
 
         public async Task<int[,]> CreateBoard(int gameId)
@@ -74,6 +67,65 @@ namespace Othello.Services
 
         }
 
+        public async Task PlayTurn(int gameId, int userId, int row, int col)
+        {
+            GamePlayerModel player = await _context.GamePlayer.FirstOrDefaultAsync(p => p.UserId == userId && p.GameId == gameId);
+            GameboardModel board = await _context.Gameboard.FirstOrDefaultAsync(b =>  b.GameId == gameId);
+            GameModel game = await _context.Game.Include(g => g.GamePlayers).FirstOrDefaultAsync(g => g.Id == gameId);
+            await MakeMove(player, row, col, board);
+
+            var players = game.GamePlayers.ToList();
+
+            var black = players.First(p => p.Color == PlayerColor.Black);
+            var white = players.First(p => p.Color == PlayerColor.White);
+
+            if(hasWinner(black,white,board))
+            {
+                game.Status = GameStatus.Finished;
+                await _context.SaveChangesAsync();
+                return;
+            }
+            else
+            {
+                PassTurn(game, board);
+            }
+        }
+        public async Task MakeMove(GamePlayerModel player, int row, int col, GameboardModel board)
+        {
+            // Kollar så att det är spelarens tur
+            if(player.Color == player.Game.CurrentColor)
+            {
+                // Hämtar alla giltiga drag utifrån det nuvarande brädet
+                int[,] legalMoves = CalculateLegalMoves(board, player);
+
+                if (legalMoves[row, col] == (int)player.Color)
+                {
+                    MoveModel newMove = new MoveModel
+                    {
+                        GamePlayerId = player.Id,
+                        Row = row,
+                        Col = col,
+                        Timestamp = DateTime.UtcNow
+                    };
+
+                    // Gör drag och uppdatera spelplanen
+                    _context.Move.Add(newMove);
+                    await _context.SaveChangesAsync();
+                    await UpdateBoard(board.Id, player, row, col);
+
+                }
+                else
+                {
+                    throw new Exception("Draget är inte giltigt");
+                }
+            }
+            else
+            {
+                throw new Exception("Felaktig spelarfärg");
+            }
+            
+        }
+
         public async Task UpdateBoard(int boardId, GamePlayerModel player, int row, int col)
         {
             GameboardModel gameboard = await GetGameboardModel(boardId);
@@ -86,11 +138,86 @@ namespace Othello.Services
             await _context.SaveChangesAsync();
         }
 
+        public void PassTurn(GameModel game, GameboardModel board)
+        {
+            var players = game.GamePlayers.ToList();
+            var currentPlayer = players.First(p =>p.Color == game.CurrentColor);
+            var nextPlayer = players.First(p => p.Color != game.CurrentColor);
+
+            int[,] moves = CalculateLegalMoves(board, nextPlayer);
+            bool nextCanMove = false;
+
+            for (int row = 0; row < 8; row++)
+            {
+                for (int col = 0; col < 8; col++)
+                {
+                    if (moves[row,col] != 0)
+                    {
+                        nextCanMove = true;
+                        break;
+                    }
+                }
+            }
+
+            if(nextCanMove)
+            {
+                game.CurrentColor = nextPlayer.Color;
+            }
+
+            game.BlackScore = getScore(PlayerColor.Black, board);
+            game.WhiteScore = getScore(PlayerColor.White, board);
+        }
+
+        public bool hasWinner(GamePlayerModel playerBlack, GamePlayerModel playerWhite, GameboardModel board)
+        {
+            bool fullBoard = true;
+            // Kollar om spelplanen är full
+            int[,] boardArray = GameboardToArray(board.BoardState);
+            foreach (int item in boardArray)
+            {
+                if(item == 0)
+                {
+                    fullBoard = false;
+                    break;
+                }
+            }
+
+            if(fullBoard)
+            {
+                return true;
+            }
+
+            // kollar om möjliga drag finns kvar för minst en spelare
+            bool blackCanMove = false;
+            bool whiteCanMove = false;
+
+            int[,] availableMovesBlack = CalculateLegalMoves(board, playerBlack);
+            int[,] availableMovesWhite = CalculateLegalMoves(board, playerWhite);
+
+            for (int row = 0; row < 8; row++)
+            {
+                for (int col = 0; col < 8; col++)
+                {
+                    if (availableMovesBlack[row,col] != 0)
+                    {
+                        blackCanMove = true;
+                    }
+                    if (availableMovesWhite[row, col] != 0)
+                    {
+                        whiteCanMove = true;
+                    }
+
+                }
+            }
+            return !blackCanMove && !whiteCanMove;
+        }
+
         public int[,] CalculateLegalMoves(GameboardModel gameboard, GamePlayerModel player)
         {
             int[,] gameboardArray = GameboardToArray(gameboard.BoardState);
             int[,] legalMoves = new int[8, 8];
-            for (int row = 0; row < 8; row++) {
+            for (int row = 0; row < 8; row++)
+            {
                 for (int col = 0; col < 8; col++)
                 {
                     if (gameboardArray[row, col] == 0)
@@ -120,14 +247,17 @@ namespace Othello.Services
         public bool adjacentSupport(GamePlayerModel player, int deltaRow, int deltaCol, int row, int col, int[,] boardArray)
         {
             int other;
-            if (player.Color == PlayerColor.Black) {
+            if (player.Color == PlayerColor.Black)
+            {
                 other = (int)PlayerColor.White;
             }
-            else if (player.Color == PlayerColor.White) {
+            else if (player.Color == PlayerColor.White)
+            {
 
                 other = (int)PlayerColor.Black;
             }
-            else {
+            else
+            {
                 return false;
             }
 
@@ -195,7 +325,7 @@ namespace Othello.Services
             }
 
             // Kollar så att platsen är tom
-            if (boardArray[row+deltaRow,col+deltaCol] != 0)
+            if (boardArray[row + deltaRow, col + deltaCol] != 0)
             {
                 return false;
             }
@@ -208,7 +338,7 @@ namespace Othello.Services
             else
             {
                 // Rekursivt anropar och uppdaterar brickor tills det inte är gilitgt längre
-                if(FlipLine(color, deltaRow, deltaCol, row+deltaRow, col+deltaCol, boardArray))
+                if (FlipLine(color, deltaRow, deltaCol, row + deltaRow, col + deltaCol, boardArray))
                 {
                     boardArray[row + deltaRow, col + deltaCol] = (int)color;
                     return true;
@@ -232,140 +362,6 @@ namespace Othello.Services
 
             FlipLine(color, 0, -1, row, col, boardArray);
             FlipLine(color, 0, 1, row, col, boardArray);
-        }
-
-        public async Task PlayTurn(int gameId, int userId, int row, int col)
-        {
-            GamePlayerModel player = await _context.GamePlayer.FirstOrDefaultAsync(p => p.UserId == userId && p.GameId == gameId);
-            GameboardModel board = await _context.Gameboard.FirstOrDefaultAsync(b =>  b.GameId == gameId);
-            GameModel game = await _context.Game.FindAsync(gameId);
-
-            await MakeMove(player, row, col, board);
-
-            var players = await _context.GamePlayer.Where(p => p.GameId == gameId).ToListAsync();
-
-            var black = players.First(p => p.Color == PlayerColor.Black);
-            var white = players.First(p => p.Color == PlayerColor.White);
-
-            if(hasWinner(black,white,board))
-            {
-                game.Status = GameStatus.Finished;
-                await _context.SaveChangesAsync();
-                return;
-            }
-            else
-            {
-                PassTurn(game, board);
-            }
-        }
-        public async Task MakeMove(GamePlayerModel player, int row, int col, GameboardModel board)
-        {
-            // Kollar så att det är spelarens tur
-            if(player.Color == player.Game.CurrentColor)
-            {
-                // Hämtar alla giltiga drag utifrån det nuvarande brädet
-                int[,] legalMoves = CalculateLegalMoves(board, player);
-
-                if (legalMoves[row, col] == (int)player.Color)
-                {
-                    MoveModel newMove = new MoveModel
-                    {
-                        GamePlayerId = player.Id,
-                        Row = row,
-                        Col = col,
-                        Timestamp = DateTime.UtcNow
-                    };
-
-                    // Gör drag och uppdatera spelplanen
-                    _context.Move.Add(newMove);
-                    await _context.SaveChangesAsync();
-                    await UpdateBoard(board.Id, player, row, col);
-
-                }
-                else
-                {
-                    throw new Exception("Draget är inte giltigt");
-                }
-            }
-            else
-            {
-                throw new Exception("Felaktig spelarfärg");
-            }
-            
-        }
-
-        public void PassTurn(GameModel game, GameboardModel board)
-        {
-            var players = game.GamePlayers.ToList();
-            var currentPlayer = players.First(p =>p.Color == game.CurrentColor);
-            var nextPlayer = players.First(p => p.Color != game.CurrentColor);
-
-            int[,] moves = CalculateLegalMoves(board, nextPlayer);
-            bool nextCanMove = false;
-
-            for (int row = 0; row < 8; row++)
-            {
-                for (int col = 0; col < 8; col++)
-                {
-                    if (moves[row,col] != 0)
-                    {
-                        nextCanMove = true;
-                        break;
-                    }
-                }
-            }
-
-            if(nextCanMove)
-            {
-                game.CurrentColor = nextPlayer.Color;
-            }
-
-            game.BlackScore = getScore(PlayerColor.Black, board);
-            game.WhiteScore = getScore(PlayerColor.White, board);
-        }
-
-        public bool hasWinner(GamePlayerModel playerBlack, GamePlayerModel playerWhite, GameboardModel board)
-        {
-            bool fullBoard = true;
-            // Kollar om spelplanen är full
-            int[,] boardArray = GameboardToArray(board.BoardState);
-            foreach (int x in boardArray)
-            {
-                if(x == 0)
-                {
-                    fullBoard = false;
-                    break;
-                }
-            }
-
-            if(fullBoard)
-            {
-                return true;
-            }
-
-            // kollar om möjliga drag finns kvar för minst en spelare
-            bool blackCanMove = false;
-            bool whiteCanMove = false;
-
-            int[,] availableMovesBlack = CalculateLegalMoves(board, playerBlack);
-            int[,] availableMovesWhite = CalculateLegalMoves(board, playerWhite);
-
-            for (int row = 0; row < 8; row++)
-            {
-                for (int col = 0; col < 8; col++)
-                {
-                    if (availableMovesBlack[row,col] != 0)
-                    {
-                        blackCanMove = true;
-                    }
-                    if (availableMovesWhite[row, col] != 0)
-                    {
-                        whiteCanMove = true;
-                    }
-
-                }
-            }
-            return !blackCanMove && !whiteCanMove;
         }
 
         public int getScore(PlayerColor color, GameboardModel board)

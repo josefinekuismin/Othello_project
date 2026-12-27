@@ -140,7 +140,7 @@ namespace Othello.Controllers
 
         // Visar spelvyn
         [HttpGet]
-        public async Task<IActionResult> Index(int gameId)
+        public async Task<IActionResult> StartGame(int gameId)
         {
             var userId = HttpContext.Session.GetInt32("UserId");
 
@@ -179,29 +179,52 @@ namespace Othello.Controllers
             if (gameboard.BoardState == null)
             {
                 return NotFound();
-            }
-
-            ActiveGameViewModel activeGameView = new ActiveGameViewModel
-            {
-                BoardState = gameboard.BoardState,
-                Players =  await _gameService.GetPlayers(gameId)
-            };          
+            }       
 
             HttpContext.Session.SetInt32("GameId", gameId);
 
-            return View("Index", activeGameView);
+            return View();
         }
 
-        // Någon sorts rekursiv eller liknande funktion som fortsätter tills en spelare vinner
+        [HttpPost]
+        public IActionResult Game(int row, int col)
+        {
+            int gameId = (int)HttpContext.Session.GetInt32("GameId");
+            int userId = (int)HttpContext.Session.GetInt32("UserId");
+
+            GameModel game = _context.Game.Find(gameId);
+
+            var players = game.GamePlayers.ToList();
+            var currentPlayer = players.First(p => p.Color == game.CurrentColor);
+            var nextPlayer = players.First(p => p.Color != game.CurrentColor);
+
+            var userColor = _context.GamePlayer.Find(userId).Color;
+
+            if (userColor == currentPlayer.Color)
+            {
+                return RedirectToAction("MakeMove");
+            }
+            else
+            {
+                return View("Waiting");
+            }
+        }
+
+        [HttpGet]
+        public IActionResult MakeMove()
+        {
+            return View("MakeMove");
+        }
         [HttpPost]
         public IActionResult MakeMove(int row, int col, int gameId)
         {
             var playerId = HttpContext.Session.GetInt32("UserId");
 
-            _gameService.PlayTurn(row, col, gameId,userId);
+            _gameService.PlayTurn((int)playerId, gameId, row, col);
         }
 
-        public IActionResult FinishGame()
+        [HttpPost]
+        public IActionResult CheckGameStatus()
         {
             return View();
         }
