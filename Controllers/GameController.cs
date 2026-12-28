@@ -221,6 +221,7 @@ namespace Othello.Controllers
             var playerId = HttpContext.Session.GetInt32("UserId");
 
             _gameService.PlayTurn((int)playerId, gameId, row, col);
+            return View();
         }
 
         [HttpPost]
