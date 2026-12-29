@@ -170,20 +170,20 @@ namespace Othello.Controllers
             // Om matchen fortfarande väntar på en motståndare
             if (game.Status == GameStatus.Waiting)
             {
-                return RedirectToAction("Waiting", new { gameId });
+                return RedirectToAction("Waiting", new { id = gameId });
             }
 
             // Hämtar det befintliga spelbrädet
             var gameboard = await _gameService.GetGameboardModel(gameId);
 
-            if (gameboard.BoardState == null)
+            if (gameboard == null || gameboard.BoardState == null)
             {
                 return NotFound();
             }       
 
             HttpContext.Session.SetInt32("GameId", gameId);
 
-            return View();
+            return View(gameboard);
         }
 
         [HttpPost]
@@ -224,10 +224,65 @@ namespace Othello.Controllers
             return View();
         }
 
-        [HttpPost]
-        public IActionResult CheckGameStatus()
+        // Hämtar matchens aktuella tillstånd för AJAX
+        [HttpGet]
+        [ResponseCache(NoStore = true,
+            Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> CheckGameStatus(int gameId)
         {
-            return View();
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return Unauthorized();
+            }
+
+            // Hämtar matchen och spelbrädet
+            var game = await _context.Game
+                .AsNoTracking()
+                .Include(g => g.GameBoard)
+                .FirstOrDefaultAsync(g => g.Id == gameId);
+
+            if (game == null)
+            {
+                return NotFound();
+            }
+
+            // Hämtar den inloggade spelarens information
+            var gamePlayer = await _context.GamePlayer
+                .AsNoTracking()
+                .FirstOrDefaultAsync(gp =>
+                    gp.GameId == gameId &&
+                    gp.UserId == userId.Value);
+
+            // Kontrollerar att användaren tillhör matchen
+            if (gamePlayer == null)
+            {
+                return StatusCode(403);
+            }
+
+            if (game.GameBoard == null)
+            {
+                return NotFound();
+            }
+
+            // Kontrollerar om det är användarens tur
+            bool isMyTurn =
+                game.Status == GameStatus.InProgress &&
+                game.CurrentColor == gamePlayer.Color;
+
+            // Returnerar matchens tillstånd som JSON
+            return Json(new
+            {
+                gameId = game.Id,
+                status = game.Status.ToString(),
+                currentColor = game.CurrentColor.ToString(),
+                myColor = gamePlayer.Color.ToString(),
+                isMyTurn = isMyTurn,
+                blackScore = game.BlackScore,
+                whiteScore = game.WhiteScore,
+                boardState = game.GameBoard.BoardState
+            });
         }
 
         // Avbryter en väntande match
@@ -258,7 +313,7 @@ namespace Othello.Controllers
             // Kontrollerar att matchen inte har börjat
             if (game.Status != GameStatus.Waiting)
             {
-                return RedirectToAction("Index", new { id });
+                return RedirectToAction("StartGame", new { id });
             }
 
             // Hämtar matchens spelare
@@ -451,7 +506,7 @@ namespace Othello.Controllers
             HttpContext.Session.SetInt32("GameId", gameId);
 
             // Skickar användaren till spelvyn
-            return RedirectToAction("Index", new { id = gameId });
+            return RedirectToAction("StartGame", new { gameId });
         }
     }
 }

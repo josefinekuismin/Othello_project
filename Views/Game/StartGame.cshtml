@@ -1,0 +1,21 @@
+@model Othello.Models.GameboardModel
+
+@{
+    ViewData["Title"] = "Othello";
+}
+
+<div class="text-center">
+
+    <h1>Othello</h1>
+
+    <div class="alert alert-success">
+        Both players are connected. The game has started!
+    </div>
+
+    <p>Game ID: @Model.GameId</p>
+
+    <h3>Board State</h3>
+
+    <p>@Model.BoardState</p>
+
+</div>

@@ -118,4 +118,56 @@
                 .textContent = "Please copy the Game ID manually.";
         }
     }
+
+    // Kontrollerar om motståndaren har anslutit
+    async function checkGameStatus() {
+        try {
+            const response = await fetch(
+                '@Url.Action("CheckGameStatus", "Game", new { gameId = Model.GameId })'
+            );
+
+            // Användaren är inte längre inloggad
+            if (response.status === 401) {
+                window.location.href =
+                    '@Url.Action("Login", "Account")';
+
+                return;
+            }
+
+            // Matchen finns inte eller är inte tillgänglig
+            if (response.status === 404 ||
+                response.status === 403) {
+
+                window.location.href =
+                    '@Url.Action("Index", "Home")';
+
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Unable to retrieve game status.");
+            }
+
+            const data = await response.json();
+
+            // Motståndaren har anslutit
+            if (data.status === "InProgress" ||
+                data.status === "Finished") {
+
+                window.location.href =
+                    '@Url.Action("StartGame", "Game", new { gameId = Model.GameId })';
+
+                return;
+            }
+        }
+        catch (error) {
+            console.error("Error checking game status:", error);
+        }
+
+        // Kontrollerar igen efter två sekunder
+        setTimeout(checkGameStatus, 2000);
+    }
+
+    // Startar AJAX polling
+    checkGameStatus();
 </script>
