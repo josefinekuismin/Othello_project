@@ -174,7 +174,8 @@ namespace Othello.Controllers
             }
 
             // Hämtar det befintliga spelbrädet
-            var gameboard = await _gameService.GetGameboardModel(gameId);
+            var gameboard = await _context.Gameboard
+                .FirstOrDefaultAsync(b => b.GameId == gameId);
 
             if (gameboard == null || gameboard.BoardState == null)
             {
@@ -215,13 +216,54 @@ namespace Othello.Controllers
         {
             return View("MakeMove");
         }
-        [HttpPost]
-        public IActionResult MakeMove(int row, int col, int gameId)
-        {
-            var playerId = HttpContext.Session.GetInt32("UserId");
 
-            _gameService.PlayTurn((int)playerId, gameId, row, col);
-            return View();
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MakeMove(
+            int row, int col, int gameId)
+        {
+            var userId = HttpContext.Session.GetInt32("UserId");
+
+            if (userId == null)
+            {
+                return Unauthorized();
+            }
+
+            try
+            {
+                await _gameService.PlayTurn(
+                    gameId, userId.Value, row, col);
+
+                return Json(new
+                {
+                    success = true
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = ex.Message
+                });
+            }
+            catch (DbUpdateException)
+            {
+                return Conflict(new
+                {
+                    success = false,
+                    message = "Unable to save the move. Please try again."
+                });
+            }
+            catch (Npgsql.PostgresException ex)
+                when (ex.SqlState == "40001")
+            {
+                return Conflict(new
+                {
+                    success = false,
+                    message = "The game has changed. Please try again."
+                });
+            }
         }
 
         // Hämtar matchens aktuella tillstånd för AJAX
@@ -251,6 +293,7 @@ namespace Othello.Controllers
             // Hämtar den inloggade spelarens information
             var gamePlayer = await _context.GamePlayer
                 .AsNoTracking()
+                .Include(gp => gp.User)
                 .FirstOrDefaultAsync(gp =>
                     gp.GameId == gameId &&
                     gp.UserId == userId.Value);
@@ -260,6 +303,14 @@ namespace Othello.Controllers
             {
                 return StatusCode(403);
             }
+
+            // Hämtar motståndarens information
+            var opponent = await _context.GamePlayer
+                .AsNoTracking()
+                .Include(gp => gp.User)
+                .FirstOrDefaultAsync(gp =>
+                    gp.GameId == gameId &&
+                    gp.UserId != userId.Value);
 
             if (game.GameBoard == null)
             {
@@ -281,7 +332,16 @@ namespace Othello.Controllers
                 isMyTurn = isMyTurn,
                 blackScore = game.BlackScore,
                 whiteScore = game.WhiteScore,
-                boardState = game.GameBoard.BoardState
+                boardState = game.GameBoard.BoardState,
+
+                // Den inloggade spelaren
+                myUsername = gamePlayer.User.Username,
+                myProfilePicture = gamePlayer.User.ProfilePicture,
+
+                // Motståndaren
+                opponentUsername = opponent?.User.Username,
+                opponentProfilePicture = opponent?.User.ProfilePicture,
+                opponentColor = opponent?.Color.ToString()
             });
         }
 

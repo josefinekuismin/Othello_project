@@ -18,10 +18,10 @@ namespace Othello.Services
             // Initiera
             int[,] board = new int[8, 8];
 
-            board[3, 3] = (int)PlayerColor.Black;
-            board[3, 4] = (int)PlayerColor.White;
-            board[4, 3] = (int)PlayerColor.White;
-            board[4, 4] = (int)PlayerColor.Black;
+            board[3, 3] = (int)PlayerColor.White;
+            board[3, 4] = (int)PlayerColor.Black;
+            board[4, 3] = (int)PlayerColor.Black;
+            board[4, 4] = (int)PlayerColor.White;
 
             var gameBoard = new GameboardModel
             {
@@ -69,26 +69,73 @@ namespace Othello.Services
 
         public async Task PlayTurn(int gameId, int userId, int row, int col)
         {
-            GamePlayerModel player = await _context.GamePlayer.FirstOrDefaultAsync(p => p.UserId == userId && p.GameId == gameId);
-            GameboardModel board = await _context.Gameboard.FirstOrDefaultAsync(b =>  b.GameId == gameId);
-            GameModel game = await _context.Game.Include(g => g.GamePlayers).FirstOrDefaultAsync(g => g.Id == gameId);
+            await using var transaction =
+                await _context.Database.BeginTransactionAsync(
+                    System.Data.IsolationLevel.Serializable);
+
+            // Kontrollerar koordinaterna
+            if (row < 0 || row > 7 || col < 0 || col > 7)
+            {
+                throw new InvalidOperationException("Invalid position.");
+            }
+
+            var game = await _context.Game
+                .Include(g => g.GamePlayers)
+                .FirstOrDefaultAsync(g => g.Id == gameId);
+
+            if (game == null || game.Status != GameStatus.InProgress)
+            {
+                throw new InvalidOperationException("Game is not active.");
+            }
+
+            var player = game.GamePlayers
+                .FirstOrDefault(p => p.UserId == userId);
+
+            if (player == null)
+            {
+                throw new InvalidOperationException("You are not a player in this game.");
+            }
+
+            if (player.Color != game.CurrentColor)
+            {
+                throw new InvalidOperationException("It is not your turn.");
+            }
+
+            var board = await _context.Gameboard
+                .FirstOrDefaultAsync(b => b.GameId == gameId);
+
+            if (board == null)
+            {
+                throw new InvalidOperationException("Game board not found.");
+            }
+
+            // Utför spelarens drag
             await MakeMove(player, row, col, board);
 
-            var players = game.GamePlayers.ToList();
+            var black = game.GamePlayers
+                .First(p => p.Color == PlayerColor.Black);
 
-            var black = players.First(p => p.Color == PlayerColor.Black);
-            var white = players.First(p => p.Color == PlayerColor.White);
+            var white = game.GamePlayers
+                .First(p => p.Color == PlayerColor.White);
 
-            if(hasWinner(black,white,board))
+            // Uppdaterar poängen även vid matchslut
+            game.BlackScore = getScore(PlayerColor.Black, board);
+            game.WhiteScore = getScore(PlayerColor.White, board);
+
+            // Kontrollerar om matchen är avslutad
+            if (hasWinner(black, white, board))
             {
                 game.Status = GameStatus.Finished;
-                await _context.SaveChangesAsync();
-                return;
             }
             else
             {
                 PassTurn(game, board);
             }
+
+            // Sparar poäng, status och nästa tur
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
         }
         public async Task MakeMove(GamePlayerModel player, int row, int col, GameboardModel board)
         {
@@ -116,12 +163,12 @@ namespace Othello.Services
                 }
                 else
                 {
-                    throw new Exception("Draget är inte giltigt");
+                    throw new InvalidOperationException("Invalid move.");
                 }
             }
             else
             {
-                throw new Exception("Felaktig spelarfärg");
+                throw new InvalidOperationException("It is not your turn.");
             }
             
         }
@@ -293,6 +340,11 @@ namespace Othello.Services
         // Hjälpfunktion till AdjacentSupport
         public bool checkLineMatch(PlayerColor color, int deltaRow, int deltaCol, int row, int col, int[,] boardArray)
         {
+            if (boardArray[row, col] == 0)
+            {
+                return false;
+            }
+
             if (boardArray[row, col] == (int)color)
             {
                 return true;
@@ -325,7 +377,7 @@ namespace Othello.Services
             }
 
             // Kollar så att platsen är tom
-            if (boardArray[row + deltaRow, col + deltaCol] != 0)
+            if (boardArray[row + deltaRow, col + deltaCol] == 0)
             {
                 return false;
             }

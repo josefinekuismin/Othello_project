@@ -8,14 +8,546 @@
 
     <h1>Othello</h1>
 
-    <div class="alert alert-success">
-        Both players are connected. The game has started!
-    </div>
-
     <p>Game ID: @Model.GameId</p>
 
-    <h3>Board State</h3>
+    <div class="row align-items-center mb-4">
 
-    <p>@Model.BoardState</p>
+        <!-- Den inloggade spelaren -->
+        <div class="col text-center">
+
+            <img id="myProfilePicture"
+                 src="/images/profile-picture.png"
+                 alt="Your profile picture"
+                 class="profile-picture" />
+
+            <h4 id="myUsername">Loading...</h4>
+
+            <p>You</p>
+
+            <p id="myColor"></p>
+
+            <h3 id="myScore">0</h3>
+
+        </div>
+
+        <!-- Information om vems tur det är -->
+        <div class="col text-center">
+
+            <h3 id="turnMessage">Loading game...</h3>
+
+        </div>
+
+        <!-- Motståndaren -->
+        <div class="col text-center">
+
+            <img id="opponentProfilePicture"
+                 src="/images/profile-picture.png"
+                 alt="Opponent's profile picture"
+                 class="profile-picture" />
+
+            <h4 id="opponentUsername">Loading...</h4>
+
+            <p>Opponent</p>
+
+            <p id="opponentColor"></p>
+
+            <h3 id="opponentScore">0</h3>
+
+        </div>
+
+    </div>
+
+    @Html.AntiForgeryToken()
+
+    <!-- Spelbrädet -->
+    <div id="gameboard"
+         style="display: grid;
+                grid-template-columns: repeat(8, 1fr);
+                max-width: 480px;
+                margin: auto;">
+
+        @for (int row = 0; row < 8; row++)
+        {
+            @for (int col = 0; col < 8; col++)
+            {
+                <button type="button"
+                        class="board-cell"
+                        data-row="@row"
+                        data-col="@col"
+                        style="aspect-ratio: 1;
+                               background-color: green;
+                               border: 1px solid black;
+                               font-size: 30px;"
+                        onclick="makeMove(@row, @col)"
+                        disabled>
+                </button>
+            }
+        }
+
+    </div>
+
+    <!-- Felmeddelanden -->
+    <p id="errorMessage"
+       class="text-danger mt-3">
+    </p>
 
 </div>
+
+<!-- Resultatruta som visas när matchen är slut -->
+<div class="modal fade"
+     id="gameOverModal"
+     tabindex="-1"
+     data-bs-backdrop="static"
+     data-bs-keyboard="false"
+     aria-labelledby="gameOverTitle"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content text-center">
+
+            <div class="modal-header justify-content-center">
+
+                <h2 class="modal-title" id="gameOverTitle">
+                    Game Over!
+                </h2>
+
+            </div>
+
+            <div class="modal-body">
+
+                <h3 id="resultMessage"></h3>
+
+                <div class="row align-items-center mt-4">
+
+                    <!-- Den inloggade spelaren -->
+                    <div class="col">
+
+                        <img id="resultMyPicture"
+                             src="/images/profile-picture.png"
+                             class="profile-picture"
+                             alt="Your profile picture" />
+
+                        <h4 id="resultMyUsername"></h4>
+
+                        <p id="resultMyColor"></p>
+
+                        <h2 id="resultMyScore"></h2>
+
+                        <p id="resultMyStatus"></p>
+
+                    </div>
+
+                    <div class="col-auto">
+                        <strong>VS</strong>
+                    </div>
+
+                    <!-- Motståndaren -->
+                    <div class="col">
+
+                        <img id="resultOpponentPicture"
+                             src="/images/profile-picture.png"
+                             class="profile-picture"
+                             alt="Opponent's profile picture" />
+
+                        <h4 id="resultOpponentUsername"></h4>
+
+                        <p id="resultOpponentColor"></p>
+
+                        <h2 id="resultOpponentScore"></h2>
+
+                        <p id="resultOpponentStatus"></p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="modal-footer justify-content-center">
+
+                <a asp-controller="Home"
+                   asp-action="Index"
+                   class="btn btn-success">
+
+                    Back to Home
+
+                </a>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+    const gameId = @Model.GameId;
+
+    let isMyTurn = false;
+    let gameFinished = false;
+    let isSubmitting = false;
+    let isPolling = false;
+    let resultShown = false;
+
+    const cells = document.querySelectorAll(".board-cell");
+
+    // Hämtar matchens aktuella tillstånd
+    async function checkGameStatus() {
+
+        if (isPolling || isSubmitting || gameFinished) {
+            return;
+        }
+
+        isPolling = true;
+
+        try {
+
+            const response = await fetch(
+                '@Url.Action("CheckGameStatus", "Game", new { gameId = Model.GameId })'
+            );
+
+            if (response.status === 401) {
+                gameFinished = true;
+                window.location.href =
+                    '@Url.Action("Login", "Account")';
+                return;
+            }
+
+            if (response.status === 403 ||
+                response.status === 404) {
+
+                gameFinished = true;
+                window.location.href =
+                    '@Url.Action("Index", "Home")';
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Unable to retrieve game status.");
+            }
+
+            const data = await response.json();
+
+            updateGame(data);
+
+        }
+        catch (error) {
+
+            isMyTurn = false;
+            cells.forEach(cell => cell.disabled = true);
+
+            console.error(error);
+        }
+        finally {
+            isPolling = false;
+        }
+    }
+
+
+    // Uppdaterar informationen på spelvyn
+    function updateGame(data) {
+        isMyTurn = data.isMyTurn;
+
+        // Den inloggade spelarens information
+        document.getElementById("myUsername")
+            .textContent = data.myUsername;
+
+        document.getElementById("myProfilePicture")
+            .src = data.myProfilePicture ||
+                "/images/profile-picture.png";
+
+        document.getElementById("myColor")
+            .textContent = data.myColor;
+
+        // Motståndarens information
+        document.getElementById("opponentUsername")
+            .textContent = data.opponentUsername || "Waiting...";
+
+        document.getElementById("opponentProfilePicture")
+            .src = data.opponentProfilePicture ||
+                "/images/profile-picture.png";
+
+        document.getElementById("opponentColor")
+            .textContent = data.opponentColor || "";
+
+        // Visar rätt poäng för respektive spelare
+        document.getElementById("myScore")
+            .textContent = data.myColor === "Black"
+                ? data.blackScore
+                : data.whiteScore;
+
+        document.getElementById("opponentScore")
+            .textContent = data.opponentColor === "Black"
+                ? data.blackScore
+                : data.whiteScore;
+
+        // Kontrollerar om matchen är avslutad
+        if (data.status === "Finished") {
+
+            gameFinished = true;
+            isMyTurn = false;
+
+            if (data.blackScore === data.whiteScore) {
+
+                document.getElementById("turnMessage")
+                    .textContent = "Draw!";
+
+            }
+            else {
+
+                const winner =
+                    data.blackScore > data.whiteScore
+                        ? "Black"
+                        : "White";
+
+                document.getElementById("turnMessage")
+                    .textContent = winner === data.myColor
+                        ? "You won!"
+                        : "You lost!";
+            }
+
+        }
+        else {
+
+            document.getElementById("turnMessage")
+                .textContent = isMyTurn
+                    ? "Your turn"
+                    : "Opponent's turn";
+        }
+
+        // Uppdaterar spelbrädet
+        updateBoard(data.boardState);
+        // Visar resultatet när matchen är avslutad
+        if (data.status === "Finished") {
+            showGameResult(data);
+        }
+    }
+
+    // Visar matchens slutresultat
+    function showGameResult(data) {
+
+        // Förhindrar att resultatrutan visas flera gånger
+        if (resultShown) {
+            return;
+        }
+
+        // Hämtar respektive spelares slutpoäng
+        const myScore = data.myColor === "Black"
+            ? data.blackScore
+            : data.whiteScore;
+
+        const opponentScore = data.myColor === "Black"
+            ? data.whiteScore
+            : data.blackScore;
+
+        // Den inloggade spelarens information
+        document.getElementById("resultMyUsername")
+            .textContent = data.myUsername;
+
+        document.getElementById("resultMyPicture")
+            .src = data.myProfilePicture ||
+                "/images/profile-picture.png";
+
+        document.getElementById("resultMyColor")
+            .textContent = data.myColor;
+
+        document.getElementById("resultMyScore")
+            .textContent = myScore;
+
+        // Motståndarens information
+        document.getElementById("resultOpponentUsername")
+            .textContent = data.opponentUsername;
+
+        document.getElementById("resultOpponentPicture")
+            .src = data.opponentProfilePicture ||
+                "/images/profile-picture.png";
+
+        document.getElementById("resultOpponentColor")
+            .textContent = data.opponentColor;
+
+        document.getElementById("resultOpponentScore")
+            .textContent = opponentScore;
+
+        // Kontrollerar vem som vann
+        if (myScore > opponentScore) {
+
+            document.getElementById("resultMessage")
+                .textContent = "You won!";
+
+            document.getElementById("resultMyStatus")
+                .textContent = "Winner";
+
+            document.getElementById("resultOpponentStatus")
+                .textContent = "Loser";
+
+        }
+        else if (myScore < opponentScore) {
+
+            document.getElementById("resultMessage")
+                .textContent = "You lost!";
+
+            document.getElementById("resultMyStatus")
+                .textContent = "Loser";
+
+            document.getElementById("resultOpponentStatus")
+                .textContent = "Winner";
+
+        }
+        else {
+
+            document.getElementById("resultMessage")
+                .textContent = "It's a draw!";
+
+            document.getElementById("resultMyStatus")
+                .textContent = "Draw";
+
+            document.getElementById("resultOpponentStatus")
+                .textContent = "Draw";
+
+        }
+
+        // Öppnar resultatrutan
+        const modal = bootstrap.Modal.getOrCreateInstance(
+            document.getElementById("gameOverModal")
+        );
+
+        modal.show();
+
+        resultShown = true;
+    }
+
+
+    // Uppdaterar spelbrädets 64 rutor
+    function updateBoard(boardState) {
+
+        cells.forEach((cell, index) => {
+
+            const value = boardState[index];
+
+            if (value === "1") {
+
+                cell.textContent = "●";
+                cell.style.color = "black";
+
+            }
+            else if (value === "2") {
+
+                cell.textContent = "●";
+                cell.style.color = "white";
+
+            }
+            else {
+
+                cell.textContent = "";
+            }
+
+            // Tillåter endast klick på tomma rutor
+            // när det är spelarens tur
+            cell.disabled =
+                !isMyTurn ||
+                gameFinished ||
+                isSubmitting ||
+                value !== "0";
+
+        });
+    }
+
+
+    // Skickar spelarens drag till servern
+    async function makeMove(row, col) {
+
+        if (!isMyTurn ||
+            gameFinished ||
+            isSubmitting ||
+            isPolling) {
+
+            return;
+        }
+
+        isSubmitting = true;
+
+        cells.forEach(cell => cell.disabled = true);
+
+        document.getElementById("errorMessage")
+            .textContent = "";
+
+        const token = document.querySelector(
+            'input[name="__RequestVerificationToken"]'
+        ).value;
+
+        try {
+
+            const response = await fetch(
+                '@Url.Action("MakeMove", "Game")',
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/x-www-form-urlencoded"
+                    },
+
+                    body: new URLSearchParams({
+                        gameId: gameId,
+                        row: row,
+                        col: col,
+                        __RequestVerificationToken: token
+                    })
+                }
+            );
+
+            if (response.status === 401) {
+
+                gameFinished = true;
+
+                window.location.href =
+                    '@Url.Action("Login", "Account")';
+
+                return;
+            }
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+
+                document.getElementById("errorMessage")
+                    .textContent =
+                    data.message || "Invalid move.";
+            }
+
+        }
+        catch (error) {
+
+            document.getElementById("errorMessage")
+                .textContent = "Unable to make move.";
+
+            console.error(error);
+        }
+        finally {
+
+            isSubmitting = false;
+
+            // Hämtar det senaste spelläget direkt
+            await checkGameStatus();
+        }
+    }
+
+
+    // Hämtar matchens tillstånd varannan sekund
+    async function pollGame() {
+
+        await checkGameStatus();
+
+        if (!gameFinished) {
+
+            setTimeout(pollGame, 2000);
+        }
+    }
+
+    // Startar AJAX polling
+    pollGame();
+
+</script>
